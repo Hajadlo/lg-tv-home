@@ -3,7 +3,8 @@
 Run: uv run -q --no-project --with aiowebostv python -I autolaunch.py [--takeover]
 The TV address and app id come from config.toml ([tv] ip, app_id, takeover).
 
-Power-on is read from the TV's power state, not reachability: with Quick
+With native_startup the TV owns power-on and its page request wakes the watcher.
+Otherwise power-on is read from the TV's power state, not reachability: with Quick
 Start+ the TV keeps its network up in standby. The watcher never steals focus
 from an app the user picked after power-on (an app other than the one webOS
 resumed, e.g. a Netflix-button or cast power-on, or an HDMI device via CEC).
@@ -27,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "server"))
 import tvconfig  # noqa: E402
+import tvwake  # noqa: E402
 
 HOME_ID = "com.example.tvhome"  # replaced from config.toml in main()
 LG_HOME_ID = "com.webos.app.home"
@@ -66,6 +68,7 @@ class Policy:
     takeover: bool = False
     bypass_s: float = 120.0
     settle_s: float = 4.0
+    native: bool = False
     power: str = "startup"            # startup | on | off | screen | unknown
     app: str | None = None
     app_before_off: str | None = None
@@ -76,6 +79,9 @@ class Policy:
 
     # --- events ---
     def on_power(self, payload: dict | None, now: float) -> list[dict]:
+        # On disconnect aiowebostv clears the state after reporting standby.
+        if not payload:
+            return []
         new = classify(payload)
         old = self.power
         if new == old:
@@ -83,9 +89,10 @@ class Policy:
         self.power = new
         out = [{"event": "power", "from": old, "to": new, "raw": payload}]
         if new == "off":
+            self.bypass_until = 0.0
             self.app_before_off = self.app
             self.pending_since = None
-        if new == "on" and old == "off":
+        if not self.native and new == "on" and old == "off":
             self.pending_since = now
             self.apps_since_on = []
             out.append({"event": "power-on", "app": self.app})
@@ -110,7 +117,7 @@ class Policy:
         new = classify(payload)
         self.power = new
         out = [{"event": "connected", "power": new, "app": app, "was": was}]
-        if new != "on":
+        if self.native or new != "on":
             return out
         if was == "off" or (was == "unknown" and app in PASSIVE_APPS):
             self.pending_since = now
@@ -173,12 +180,32 @@ async def launch_home(client, reason: str) -> None:
             await asyncio.sleep(2)
 
 
+async def watch_native(wake: asyncio.Event, session, retries=(1, 2, 4, 8)) -> None:
+    # Attach once if the service starts mid-show. After power-off, only
+    # a request from the TV starts a new round. SSAP can lag the browser.
+    remaining = iter(())
+    while True:
+        result = await session(wake)
+        if result == "disconnected":
+            remaining = iter(retries)
+        if result != "off":
+            delay = next(remaining, None)
+            if delay is not None:
+                await asyncio.sleep(delay)
+                continue
+        emit({"event": "waiting-for-tv"})
+        await wake.wait()
+        wake.clear()
+        remaining = iter(retries)
+
+
 async def run(args) -> None:
     from aiowebostv import WebOsClient
 
     key = KEY_FILE.read_text().strip()
-    policy = Policy(takeover=args.takeover, bypass_s=args.bypass_seconds, settle_s=args.settle_seconds)
-    emit({"event": "start", "takeover": args.takeover, "bypass_s": args.bypass_seconds})
+    policy = Policy(takeover=args.takeover, bypass_s=args.bypass_seconds, settle_s=args.settle_seconds,
+                    native=args.native)
+    emit({"event": "start", "native": args.native, "takeover": args.takeover, "bypass_s": args.bypass_seconds})
 
     async def act(recs, client):
         for rec in recs:
@@ -186,7 +213,7 @@ async def run(args) -> None:
             if rec.get("action") == "launch" and not args.dry_run:
                 await launch_home(client, rec["event"])
 
-    while True:
+    async def session(wake):
         client = WebOsClient(args.host, client_key=key)
         try:
             await asyncio.wait_for(client.connect(), timeout=15)
@@ -196,8 +223,7 @@ async def run(args) -> None:
             except Exception:
                 pass
             await act(policy.on_unreachable(), None)
-            await asyncio.sleep(args.retry_seconds)
-            continue
+            return "failed"
 
         async def on_state(state, client=client):
             now = time.monotonic()
@@ -209,7 +235,10 @@ async def run(args) -> None:
         await client.register_state_update_callback(on_state)
         try:
             while client.is_connected():
-                await act(policy.tick(time.monotonic()), client)
+                if wake is None:
+                    await act(policy.tick(time.monotonic()), client)
+                else:
+                    wake.clear()
                 await asyncio.sleep(0.5)
         finally:
             await act(policy.on_disconnect(time.monotonic()), client)
@@ -217,7 +246,15 @@ async def run(args) -> None:
                 await client.disconnect()
             except Exception:
                 pass
-        await asyncio.sleep(args.retry_seconds)
+        return "off" if policy.power == "off" else "disconnected"
+
+    if args.native:
+        with tvwake.listen() as wake:
+            await watch_native(wake, session)
+    else:
+        while True:
+            await session(None)
+            await asyncio.sleep(args.retry_seconds)
 
 
 def main(argv=None) -> int:
@@ -232,6 +269,7 @@ def main(argv=None) -> int:
     p.add_argument("--retry-seconds", type=float, default=5.0)
     p.add_argument("--dry-run", action="store_true", help="log decisions, launch nothing")
     args = p.parse_args(argv)
+    args.native = cfg["tv"]["native_startup"]
     args.takeover = args.takeover or bool(cfg["tv"]["takeover"])
     if not args.host:
         print("autolaunch: set [tv] ip in config.toml", file=sys.stderr)

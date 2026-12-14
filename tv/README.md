@@ -9,6 +9,7 @@ Setup steps are in `../SETUP.md`; this file explains how it works.
 | `app/` | The webOS app: `appinfo.json`, icons, `index.html` + `shell.js` + `shell.css` (probe, offline fallback), `bridge.js` (`window.tvHome`) |
 | `render.py` | Fills `bridge.js` and `appinfo.json` from config.toml (used by `install`) |
 | `install` | Render, package with ares, install, launch |
+| `native-input` | Register, verify or remove the app as a TV input |
 | `autolaunch.py` | SSAP watcher: open TV Home on power-on; with `[tv] takeover`, on the Home button too |
 | `ssap_pair.py` | One-time SSAP pairing (accept the prompt on the TV) |
 | `close-app` | Closes an app over ares (Moonlight before a stream) |
@@ -67,7 +68,11 @@ starts.
 
 ## Auto-launch and the Home button (`autolaunch.py`)
 
-Watches the TV's power state and foreground app over SSAP (aiowebostv, key
+See [direct startup](../docs/startup.md) for the Recent Input method.
+With `[tv] native_startup = true`, webOS handles startup. The watcher
+waits for the TV to request the page and handles the remote.
+
+By default, the watcher tracks the TV's power state and foreground app over SSAP (aiowebostv, key
 in `~/.config/tv-home/ssap-client-key`). A power-on is a change from an off
 state (`Active Standby`, `Suspend`, `Power Off`) to `Active`; screen-off is
 not. After a short settle it launches TV Home if the app in front is the one
@@ -117,7 +122,9 @@ YouTube AdFree 0.5.3 can occasionally open its home screen on a cold start
 instead of the requested video. `youtube-startup-recovery.js` is a recovery
 script for that specific version: after five seconds it checks the preloaded
 launch target and redirects only if the requested video is missing. The
-script has a loop guard. It is not installed by TV Home's installer. Back up
+script has a loop guard. It is not installed by TV Home's installer. Run `tv/youtube-recovery-install --device tv --check` to check the
+installed hashes without a backup or any changes. Exit code 0 means the
+recovery is present. For installation, back up
 YouTube AdFree 0.5.3 into a tar archive containing its app directory, then run
 `tv/youtube-recovery-install --device <ares-device> --backup <archive>`.
 The installer verifies the app files and backup against known hashes before
@@ -126,8 +133,7 @@ Reinstalling or updating YouTube AdFree removes the patch. This workaround was
 verified on one TV but the race is intermittent.
 
 TV Home's hosted UI starts on Jellyfin when enabled (otherwise the first
-configured section), and returns there on relaunch. The watcher retries a
-lost connection every second in the supplied systemd unit. After updating an
+configured section), and returns there on relaunch. The default server startup mode retries a lost connection every second. After updating an
 existing installation, reinstall its generated unit and run systemd's
 `daemon-reload` and restart the watcher.
 

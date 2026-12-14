@@ -162,7 +162,7 @@ and app ids.
 
 ## 6. SSAP pairing (network control)
 
-The watcher that brings TV Home up on power-on talks to the TV over SSAP.
+The server uses SSAP for Home button takeover and the default startup watcher.
 Tell the person a prompt will appear on the TV and they should press
 **Accept** with the remote, then run:
 
@@ -198,10 +198,15 @@ tv/devmode-renew            # renews now; prints before_hours/after_hours (about
 `[tv] takeover = true` makes the Home button open TV Home (restart
 `tv-home-autolaunch` after changing it).
 
+For direct startup on compatible TVs, follow [the Recent Input guide](docs/startup.md).
+Get the person's agreement before registering an input. Only set
+`[tv] native_startup = true` after verification. Otherwise leave it false
+and the server will keep handling power-on.
+
 Check: `tv/devmode-renew --check` shows hours near 1000;
 `journalctl --user -u tv-home-autolaunch -n 20` shows `"event": "start"`.
 Ask the person to switch the TV off and on once: TV Home should come up; and
-to press Home: TV Home again (with takeover).
+to press Home from another app to check takeover.
 
 Why the renewal matters: Developer Mode expires after at most 1000 h, and the
 next real reboot then deletes TV Home, YouTube AdFree and Moonlight. If

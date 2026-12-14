@@ -363,7 +363,7 @@
 
   function jfClientAuth(deviceId, token) {
     return "MediaBrowser Client=\"TV Home\", Device=\"LG TV\", DeviceId=\"" + (deviceId || "tvhome-lite") +
-      "\", Version=\"0.1.1\"" + (token ? ", Token=\"" + token + "\"" : "");
+      "\", Version=\"0.2.0\"" + (token ? ", Token=\"" + token + "\"" : "");
   }
   function jfBase(url) {
     url = String(url || "").trim().replace(/\/+$/, "");

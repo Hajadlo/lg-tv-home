@@ -20,15 +20,21 @@ the right app in one press.
 
 Not sure? See [Three ways to run it](#three-ways-to-run-it) below.
 
+## Start directly in TV Home
+
+On compatible LG TVs, both editions can start as the TV's **Recent Input**.
+The TV opens the app itself, even before a server can connect. The server
+edition can also stop polling in standby and still handle the remote's Home
+button. [Set up direct startup, check compatibility or undo it](docs/startup.md).
+
 ## What it does
 
 - **Apps as tabs.** Across the top sit the "doors": Jellyfin, YouTube, Twitch and
   Games. Moving onto a door shows that app's content below it; Enter opens
   the app. Up from any row brings you back to the same tab. Only the apps you
   set up get a tab.
-- **Takes over the Home button.** When the TV turns on, TV Home is the first
-  thing on screen. Optionally the remote's Home button opens it too; "LG apps"
-  still reaches LG's own launcher.
+- **Optional Home button takeover.** The server can open TV Home when
+  you press Home in another app. “LG apps” still opens LG's launcher.
 - **Jellyfin.** Continue watching, Next up and Recently added from your
   Jellyfin server. Picking an episode opens the Jellyfin app and starts that
   episode through Jellyfin's remote control.
@@ -67,7 +73,8 @@ caveats and what is still unverified: [docs/editions.md](docs/editions.md).
 | Status | **Built**: [lite/](lite/README.md), [download](https://github.com/Hajadlo/lg-tv-home/releases/latest) | **Built** | Design |
 | Extra hardware | None | Always-on machine on the LAN | None |
 | Home page, Jellyfin rows, YouTube uploads, Steam recents | Yes | Yes | Yes |
-| Home button and power-on open TV Home | No (open it like an app) | Yes | Yes |
+| Open at power-on | [Recent Input](docs/startup.md) on compatible TVs | Recent Input or server watcher | Design |
+| Remote Home button takeover | No | Optional | Design |
 | YouTube follows your subscriptions automatically | No (fixed channel list) | Yes | No, unless a server is added |
 | YouTube hides watched videos, Continue watching | No | Yes | No, unless a server is added |
 | Steam: wake PC, fix Sunshine, open Big Picture | Wake and open, no Sunshine fix | Yes | Wake only |
@@ -95,6 +102,15 @@ and you with the TV remote. Clone this repo there and **give `SETUP.md` to
 your coding agent.** It checks your TV first (older webOS versions differ),
 asks before anything that needs the remote, and never prints or commits your
 keys.
+
+## Other updates
+
+- Run `server/steam.py played` or add `--json` for play history across
+  accounts on the configured gaming PC. The Games tab keeps its own
+  account selection.
+- Check [YouTube startup recovery](tv/README.md#youtube-preloaded-startup-recovery)
+  with `tv/youtube-recovery-install --device tv --check`. It reads the
+  installed files without reinstalling anything.
 
 ## Layout
 

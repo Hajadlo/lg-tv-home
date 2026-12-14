@@ -210,7 +210,7 @@
       };
     };
     window.tvHome = {
-      isTV: true, version: '0.2.0', config: CONFIG, proxied: true,
+      isTV: true, version: '0.2.1', config: CONFIG, proxied: true,
       launch: proxy('launch'), openSettings: proxy('openSettings'), lgHome: proxy('lgHome'),
       launchParams: function () { return {}; }, luna: proxy('luna')
     };
@@ -227,7 +227,7 @@
 
   window.tvHome = {
     isTV: true,
-    version: '0.2.0',
+    version: '0.2.1',
     config: CONFIG,
     launch: launch,
     openSettings: openSettings,

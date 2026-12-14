@@ -31,6 +31,7 @@ DEFAULTS: dict[str, Any] = {
     "server": {"host": "0.0.0.0", "port": 8797, "url": "", "disk": ""},
     "tv": {
         "ip": "", "ares_device": "tv", "app_id": "com.example.tvhome", "title": "Home", "takeover": True,
+        "native_startup": False,
         "apps": {"jellyfin": "org.jellyfin.webos", "youtube": "youtube.leanback.v4",
                  "moonlight": "com.limelight.webos", "twitch": "twitch.adamffdev.v1"},
     },

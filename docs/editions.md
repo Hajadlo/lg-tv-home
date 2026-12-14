@@ -12,7 +12,7 @@ TV yet.
 | **Status** | **Built** ([`lite/`](../lite/README.md)), new | **Built, in daily use** | Design, not built |
 | Needs | LG TV in Developer Mode | LG TV in Developer Mode + an always-on machine on the LAN | LG TV whose firmware can be rooted |
 | Home page, tabs, clock, weather, settings shortcuts | Yes | Yes | Yes |
-| Shows on power-on | Only if the TV reopens the last app *(unverified, depends on model)* | Yes | Yes |
+| Shows on power-on | [Recent Input](startup.md) on compatible TVs | Yes | Yes |
 | Home button opens TV Home | No | Yes | Yes *(unverified)* |
 | YouTube: new uploads from subscriptions | Yes, from a channel list typed in on the TV | Yes, follows your subscriptions automatically | Same as TV only, or as server if one is added |
 | YouTube: hide watched, Continue watching | No | Yes | No without a server |
@@ -55,9 +55,7 @@ What it cannot do:
 
 - **Take over the Home button.** That needs something watching the TV in the
   background; an unrooted TV stops app services shortly after they finish.
-  TV Home is opened like any app (or the TV may reopen it at power-on if it
-  was the last app, depending on the model and the "Home auto launch"
-  setting).
+  [Recent Input](startup.md) can still open the app at power-on.
 - **Hide watched videos or show Continue watching.** That needs your YouTube
   login, which the server copies from a desktop browser; there is no
   reasonable way to do that on the TV.
@@ -79,9 +77,8 @@ set up by following [SETUP.md](../SETUP.md).
 
 Everything in the table works, including the parts the TV can't do alone:
 
-- The server watches the TV over the network and brings TV Home back whenever
-  LG's launcher appears, so it is what you see at power-on and on the Home
-  button.
+- The server can take over the Home button. It can also handle power-on
+  if the TV does not support [Recent Input startup](startup.md).
 - It copies your YouTube login from a Firefox-family browser on your network,
   so watched videos disappear and Continue watching follows you across
   devices.

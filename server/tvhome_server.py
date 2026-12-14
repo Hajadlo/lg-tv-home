@@ -32,6 +32,7 @@ import pc as pc_mod
 import steam
 import twitch
 import tvconfig
+import tvwake
 import weather
 import youtube
 import yt_cookies
@@ -111,7 +112,9 @@ class App:
                  youtube_source: youtube.YouTubeSource | None = None, steam_source: steam.SteamSource | None = None,
                  web_images: images.UrlImageCache | None = None, logo_cache: Path | None = None,
                  jellyfin_client=None, features: dict[str, bool] | None = None, bridge_js: bytes | None = None,
-                 twitch_source: twitch.TwitchSource | None = None, game_shortcuts: list | None = None):
+                 twitch_source: twitch.TwitchSource | None = None, game_shortcuts: list | None = None,
+                 wake_host: str | None = None):
+        self.wake_host = wake_host
         self.ui_dir = ui_dir.resolve()
         self.bridge_js = bridge_js  # tv/app/bridge.js filled from config.toml, served at /tv/bridge.js
         self.features = dict(features or ALL_FEATURES)
@@ -324,6 +327,8 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         try:
             if path == "/api/home":
+                if self.client_address[0] == self.app.wake_host:
+                    tvwake.notify()
                 return self._json(self.app.home())
             if path == "/api/pc":
                 if not self.app.features["steam"]:
@@ -510,6 +515,7 @@ def build_app(cfg: dict, ui_dir: Path, yt_channels: list[str] | None = None, yt_
         hdd=lambda: hdd_space(Path(disk).expanduser() if disk else None),
         features=features,
         bridge_js=bridge_js,
+        wake_host=cfg["tv"]["ip"] if cfg["tv"]["native_startup"] else None,
     )
 
 

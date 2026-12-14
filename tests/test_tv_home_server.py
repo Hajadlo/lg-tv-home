@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -434,6 +435,14 @@ class HttpTest(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.tmp.cleanup()
+
+    def test_only_the_configured_tv_notifies_the_watcher(self):
+        with patch.object(tvhome_server.tvwake, "notify") as notify:
+            self.assertEqual(self.get("/api/home")[0], 200)
+            notify.assert_not_called()
+            with patch.object(self.app, "wake_host", "127.0.0.1"):
+                self.assertEqual(self.get("/api/home")[0], 200)
+                notify.assert_called_once_with()
 
     def get(self, path, method="GET"):
         req = urllib.request.Request(self.base + path, method=method)

@@ -37,6 +37,9 @@ title = "Home"
 # autolaunch watcher relaunches TV Home when LG's launcher comes up; "LG apps"
 # on the home page still reaches LG's launcher).
 takeover = true
+# Enable only after tv/native-input status confirms the TV selected this app.
+# See docs/startup.md. The server then waits for the TV instead of polling.
+native_startup = false
 
 [tv.apps]
 # App ids on your TV. Check them with `ares-install --device tv --list` or

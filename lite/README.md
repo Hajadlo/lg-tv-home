@@ -36,6 +36,13 @@ On the remote: Up/Down move between rows, Left/Right along a row, OK starts
 typing into a box (the TV's keyboard appears) or presses a button, Back closes
 Set up without saving.
 
+## Open TV Home at power-on
+
+Lite 0.2.0 adds optional [Recent Input startup](../docs/startup.md).
+On compatible TVs, register the app once from a computer and choose
+**Recent Input**. The computer can then stay off. The remote Home button
+still opens LG's launcher.
+
 ## What to fill in
 
 | Part | What it needs | Where to find it |
@@ -74,7 +81,8 @@ browser run.
 | Steam: recently played games | Through the Steam Web API *(checked with recorded answers only)* |
 | Steam: wake the PC, open Moonlight (optionally straight into Big Picture) | Wake-on-LAN from the TV *(not yet checked on a TV)*; no Sunshine restart |
 | Tabs only for apps on the TV | No: webOS refuses an app the app list, so every app with an id gets a tab; clear an id in Set up to hide its tab |
-| Home button and power-on open TV Home | No: open it from the app list |
+| Open at power-on | Optional Recent Input on compatible TVs |
+| Take over the Home button | No |
 | Developer Mode | Extended automatically each time TV Home opens (checked) |
 | Older TVs (webOS 4-6) | Built for them (ES5, CSS fallbacks), *not yet checked on one*; see below |
 

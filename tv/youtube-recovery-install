@@ -13,25 +13,42 @@ ROOT = '/media/developer/apps/usr/palm/applications/' + APP
 
 ORIGINAL_INDEX = 'fb465c3536e16193a9a8f5dc9711b72ac8f572f50d8315bbf66ddef1c36f9d22'
 ORIGINAL_SCRIPT = '08e9d40ba5bb453da62e1a78c5814d1626d76bb99f140ce30f10afc2535ab69c'
-INSTALLED_INDEX = {ORIGINAL_INDEX, '393837533772579b494d8ff741316ff9dbfc82189a1665da01525203b9cc3e81'}
-INSTALLED_SCRIPT = {ORIGINAL_SCRIPT, '9d00334f390ceeff548ef350d43cf31882105aa9a07a43e0984177270afa0c38'}
+# What the TV holds after this installer ran: packaging changes the bytes, so these are recorded
+# from the TV, not computed. Update PATCHED_SCRIPT after changing youtube-startup-recovery.js.
+PATCHED_INDEX = '393837533772579b494d8ff741316ff9dbfc82189a1665da01525203b9cc3e81'
+PATCHED_SCRIPT = '9d00334f390ceeff548ef350d43cf31882105aa9a07a43e0984177270afa0c38'
+INSTALLED_INDEX = {ORIGINAL_INDEX, PATCHED_INDEX}
+INSTALLED_SCRIPT = {ORIGINAL_SCRIPT, PATCHED_SCRIPT}
 
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Install the guarded YouTube AdFree 0.5.3 startup recovery")
-    parser.add_argument("--backup", type=Path, required=True, help="backup tar archive containing the original app directory")
-    parser.add_argument("--device", default="tv", help="ares device name")
-    args = parser.parse_args()
-    result = subprocess.run(['ares-novacom', '--device', args.device, '--run',
+def installed_hashes(device):
+    result = subprocess.run(['ares-novacom', '--device', device, '--run',
                              f'sha256sum {ROOT}/index.js {ROOT}/webOSUserScripts/userScript.js'],
                             check=True, text=True, capture_output=True)
-    hashes = [line.split()[0] for line in result.stdout.splitlines() if ROOT in line]
+    return [line.split()[0] for line in result.stdout.splitlines() if ROOT in line]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--check", action="store_true", help="compare installed hashes without installing anything")
+    parser.add_argument("--backup", type=Path, help="original app tar archive (required for installation)")
+    parser.add_argument("--device", default="tv", help="ares device name")
+    args = parser.parse_args(argv)
+    if not args.check and not args.backup:
+        parser.error("--backup is required for installation")
+    hashes = installed_hashes(args.device)
     if len(hashes) != 2 or hashes[0] not in INSTALLED_INDEX or hashes[1] not in INSTALLED_SCRIPT:
         raise SystemExit('Installed YouTube files are not the known 0.5.3 build; leaving them untouched.')
+    if args.check:
+        if hashes[1] == PATCHED_SCRIPT:
+            print('YouTube AdFree 0.5.3 with the startup recovery is installed.')
+            return 0
+        print('YouTube AdFree 0.5.3 is installed without the startup recovery.')
+        return 1
     with tempfile.TemporaryDirectory(prefix='tvhome-youtube-') as tmp:
         directory = Path(tmp)
         with tarfile.open(args.backup) as archive:
@@ -50,4 +67,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

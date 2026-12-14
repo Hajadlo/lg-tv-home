@@ -1,4 +1,8 @@
+#!/usr/bin/env python3
 """Steam section: recently played games, read from the gaming PC's Steam files over ssh.
+
+Run `steam.py played [--json]` for history across all local accounts. The
+steam_user_id override only selects the account shown on the home screen.
 
 Only while the PC is already on (never wakes it), and only when `[steam]
 ssh_host` is set in config.toml. The last result is kept in
@@ -14,10 +18,14 @@ the PC sleeps. Reads (all read-only, `ssh <ssh_host> cat`), under `steam_root`:
 
 from __future__ import annotations
 
+import argparse
+import json
 import logging
+import os
 import re
 import shlex
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -25,6 +33,7 @@ from pathlib import Path
 from typing import Callable
 
 import net
+import tvconfig
 
 log = logging.getLogger("tvhome.steam")
 
@@ -223,16 +232,22 @@ def _cd_root(root: str) -> str:
     return '"$HOME"/' + shlex.quote(root[2:]) if root.startswith("~/") else shlex.quote(root)
 
 
+def _steam_files(run: Callable[[str], str], cd: str) -> tuple[dict, str]:
+    """Read loginusers and build shell-quoted manifest globs for the same Steam root."""
+    first = run(f"cd {cd} && cat config/loginusers.vdf && echo {SEP} && cat steamapps/libraryfolders.vdf")
+    login_text, _, libs_text = first.partition(SEP)
+    libs = library_paths(parse_vdf(libs_text)) or ["."]
+    globs = " ".join(shlex.quote(p) + "/steamapps/appmanifest_*.acf" for p in libs)
+    return parse_vdf(login_text), globs
+
+
 def read_desktop(run: Callable[[str], str], root: str = STEAM_ROOT, user_id: int = 0) -> tuple[dict, list[dict]]:
     """(localconfig, manifests) of the active account; two read-only ssh calls."""
     cd = _cd_root(root)
-    first = run(f"cd {cd} && cat config/loginusers.vdf && echo {SEP} && cat steamapps/libraryfolders.vdf")
-    login_text, _, libs_text = first.partition(SEP)
-    account = user_id or active_account(parse_vdf(login_text))
+    login, globs = _steam_files(run, cd)
+    account = user_id or active_account(login)
     if account is None:
         raise OSError("no Steam account in loginusers.vdf")
-    libs = library_paths(parse_vdf(libs_text)) or ["."]
-    globs = " ".join(shlex.quote(p) + "/steamapps/appmanifest_*.acf" for p in libs)
     second = run(f"cd {cd} && cat userdata/{int(account)}/config/localconfig.vdf && "
                  f"for f in {globs}; do [ -r \"$f\" ] && echo {SEP} && cat \"$f\"; done; true")
     parts = second.split(SEP)
@@ -285,3 +300,86 @@ class SteamSource:
                 continue
             games.append(to_game(appid, name, info["lastPlayed"], info["playtimeMin"]))
         return games
+
+
+def read_all_accounts(run: Callable[[str], str], root: str = STEAM_ROOT) -> tuple[dict, dict[int, dict], list[dict]]:
+    """(loginusers, accountid -> localconfig, manifests) for every account under userdata/."""
+    cd = _cd_root(root)
+    login, globs = _steam_files(run, cd)
+    second = run(f"cd {cd} || exit 1; for f in userdata/*/config/localconfig.vdf; do [ -r \"$f\" ] && "
+                 f"echo {SEP}user && echo \"$f\" && cat \"$f\"; done; "
+                 f"for f in {globs}; do [ -r \"$f\" ] && echo {SEP}acf && cat \"$f\"; done; true")
+    configs: dict[int, dict] = {}
+    manifests = []
+    for chunk in second.split(SEP)[1:]:
+        kind, _, body = chunk.partition("\n")
+        if kind == "user":
+            path, _, text = body.partition("\n")
+            account = path.split("/")[1]
+            if account.isdigit():
+                configs[int(account)] = parse_vdf(text)
+        elif kind == "acf":
+            manifests.append(parse_vdf(body))
+    return login, configs, manifests
+
+
+def account_names(loginusers: dict) -> dict[int, str]:
+    users = get_ci(loginusers, "users") or {}
+    return {int(sid) - STEAMID64_BASE: get_ci(info, "PersonaName") or get_ci(info, "AccountName") or sid
+            for sid, info in users.items() if sid.isdigit() and isinstance(info, dict)}
+
+
+def played(loginusers: dict, configs: dict[int, dict], manifests: list[dict],
+           names: StoreNames | None = None) -> list[dict]:
+    """One row per account and app with playtime or a last-played time, newest first; tools left out."""
+    who = account_names(loginusers)
+    installed = played_apps({}, manifests)
+    rows = []
+    for account, config in configs.items():
+        for appid, info in played_apps(config, []).items():
+            if is_tool(appid, None) or (not info["playtimeMin"] and info["lastPlayed"] <= 0):
+                continue
+            name = (installed.get(appid) or {}).get("name")
+            kind = None
+            if not name and names is not None:
+                store = names.get(appid) or {}
+                name, kind = store.get("name"), store.get("type")
+            if is_tool(appid, name, kind):
+                continue
+            rows.append({"account": who.get(account, str(account)), "appid": appid, "name": name,
+                         "playtimeH": round((info["playtimeMin"] or 0) / 60, 1),
+                         "lastPlayed": iso_local(info["lastPlayed"]) if info["lastPlayed"] > 0 else None,
+                         "installed": appid in installed})
+    return sorted(rows, key=lambda r: r["lastPlayed"] or "", reverse=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="steam.py", description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    cmd = sub.add_parser("played", help="every app any local account played: playtime, last played, name")
+    cmd.add_argument("--json", action="store_true", help="JSON rows instead of a table")
+    args = parser.parse_args(argv)
+    try:
+        cfg = tvconfig.load()["steam"]
+        if not cfg["ssh_host"]:
+            parser.error("set [steam] ssh_host in config.toml")
+        cache = Path(os.environ.get("TVHOME_CACHE_DIR", Path.home() / ".cache/tv-home"))
+        data = read_all_accounts(ssh_reader(cfg["ssh_host"]), cfg["steam_root"])
+        rows = played(*data, names=StoreNames(cache / "steam-names.json"))
+    except tvconfig.ConfigError as exc:
+        parser.error(str(exc))
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"steam.py: cannot read the desktop's Steam files ({exc}); is the desktop on?", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    for r in rows:
+        last = (r["lastPlayed"] or "unknown")[:10]
+        print(f"{last}  {r['playtimeH']:7.1f} h  {r['account']:<16}  {r['name'] or '?'} ({r['appid']})"
+              + ("" if r["installed"] else "  [not installed]"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
